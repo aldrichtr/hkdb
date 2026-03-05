@@ -1,86 +1,102 @@
 ;;; build.clj --- Build runner for hkdb -*- mode: clojure -*-
-
+;;
+;; Optimized build script using clojure.tools.build.
+;; Provides tasks for cleaning, building JARs, and creating Uberjars.
 
 (ns build
   "Build library for hkdb."
   (:require [clojure.tools.build.api :as b]
-            [clojure.tools.deps :as t]
-            [clojure.tools.gitlibs :as git]
-            [clojure.pprint :refer [pprint]]))
+            [clojure.pprint :refer [pprint]]
+            [clojure.java.io :as io]
+            [build-helpers.version :as v]))
 
+;;; Project Configuration
 (def project
-  "Project configuration to support build tasks."
-  {:lib 'io.github.aldrichtr/hkdb
+  "Static project configuration."
+  {:lib 'io.github.com/hkdb
    :name "hkdb"
-   :version "0.1.0"
-   :repo "https://github.com/aldrichtr/hkdb"
-   :main 'hkdb.core})
+   :desc "Manage Hotkeys across all your applications."
+   :url "https://github.com/aldrichtr/hkdb"
+   :author "Timothy R Aldrich"
+   :version (v/version-string)
+   :main "hkdb.core"
+   :src-dirs ["src"]
+   :resource-dirs ["resources"]
+   :class-dir "classes"
+   :target "out"})
 
-;;; Jar file
+
+(defn- class-dir
+  "Return the class directory of the project."
+  []
+  (str (io/file (:target project)(:class-dir project))))
+
+;;; POM Template
 (defn- pom-template [version]
-  [[:description "Manage Hotkeys across all your applications."]
-   [:url "https://github.com/aldrichtr/hkdb"]
+  [[:description (:desc project)]
+   [:url (:url project)]
    [:licenses
     [:license
      [:name "Eclipse Public License"]
      [:url "http://www.eclipse.org/legal/epl-v10.html"]]]
-   [:developers [:developer [:name "Timothy Aldrich"]]]
+   [:developers [:developer [:name (:author project)]]]
    [:scm
-    [:url "https://github.com/aldrichtr/hkdb"]
-    [:connection "scm:git:https://github.com/aldrichtr/hkdb.git"]
-    [:developerConnection "scm:git:ssh:git@github.com:aldrichtr/hkdb.git"]
+    [:url (:url project)]
+    [:connection (concat"scm:git" (:url project) ".git")]
+    ;; [:developerConnection "scm:git:ssh:git@github.com:aldrichtr/hkdb.git"]
     [:tag (str "v" version)]]])
 
-(defn- jar-opts
-  "Options that are used by the `jar' function."
+(defn- base-opts
+  "Calculates shared build options based on the project configuration."
   [opts]
-  ;;(let [version (or (:version opts) (:version project))])
-  (let [opts (merge opts project)]
+  (let [opts (merge project opts)]
     (assoc opts
-           :jar-file (format "target/%s-%s.jar" (:name opts) (:version opts))
-           :uber-file (format "target/%s-%s-standalone.jar" (:name opts) (:version opts))
+           :jar-file (format "%s/%s-%s.jar" (:target opts) (:name opts) (:version opts))
+           :uber-file (format "%s/%s-%s-standalone.jar" (:target opts) (:name opts) (:version opts))
            :basis (b/create-basis opts)
-           :class-dir "target/classes"
-           :target "target"
-           :target-dir "target/classes"
-           :path "target"
-           :src-dirs ["src" "resources"]
            :pom-data (pom-template (:version opts)))))
 
+;;; Public Tasks
 
-(defn print-jar-opts [opts]
-  "A means of validating the jar options."
-  (pprint (jar-opts opts)))
+(defn clean
+  "Deletes the target directory."
+  [& extra]
+  (println "Cleaning target directory...")
+  (b/delete {:path "target"})
+  (when extra
+    (println "Cleaning additional directories.")
+    (map b/delete extra)))
 
+(defn print-opts
+  "Prints the calculated options for debugging/validation."
+  [opts]
+  (pprint (base-opts opts)))
 
 (defn jar
-  "Build a jar file for the current project."
+  "Builds a thin library JAR file."
   [opts]
-  (let [opts (jar-opts opts)]
-    (println "Cleaning target dir")
-    (b/delete {:path (:class-dir opts)})
-    (println "\nWriting pom.xml")
+  (let [opts (base-opts opts)]
+    (clean nil)
+    (println "Writing pom.xml...")
     (b/write-pom opts)
-    (println "\nCopying source...")
-    (b/copy-dir {:src-dirs (:src-dirs opts) :target-dir (:class-dir opts)})
-    (println "\nWriting" (:jar-file opts))
+    (println "Copying sources to" (:class-dir opts) "...")
+    (b/copy-dir {:src-dirs (concat (:src-dirs opts) (:resource-dirs opts))
+                 :target-dir (:class-dir opts)})
+    (println "Building JAR:" (:jar-file opts))
     (b/jar opts))
-  ;; return original opts for chaining:
   opts)
 
 (defn uberjar
-  "Create an archive containing Clojure and the build of the project
-  Merge command line configuration to the default project config"
+  "Creates a standalone Uberjar including all dependencies."
   [opts]
-  (let [opts (jar-opts opts)]
-    (println "Cleaning target dir")
-    (b/delete {:path (:class-dir opts)})
-
-    (println "\nCopying source...")
-    (b/copy-dir opts)
-
-    (println "\nCompiling sources")
+  (let [opts (base-opts opts)]
+    (clean nil)
+    (println "Copying sources...")
+    (b/copy-dir {:src-dirs (concat (:src-dirs opts) (:resource-dirs opts))
+                 :target-dir (:class-dir opts)})
+    (println "Compiling Clojure sources...")
     (b/compile-clj opts)
+    (println "Creating Uberjar:" (:uber-file opts))
+    (b/uber opts))
+  opts)
 
-    (println "\nCreating uberjar")
-    (b/uber opts)))
