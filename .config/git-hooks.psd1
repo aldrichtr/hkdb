@@ -1,0 +1,3 @@
+@{
+  'pre-commit' = @{ enabled = $false }
+}

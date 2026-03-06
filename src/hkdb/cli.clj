@@ -5,9 +5,6 @@
             [cli-matic.utils-v2 :refer [get-subcommand]]
             [clojure.pprint :refer [pprint]]))
 
-;;; Configuration
-
-
 
 (defn print-configuration
   "Output to the console, the current configuration"
@@ -34,14 +31,24 @@
   "Output help text for the hkdb cli."
   [cfg sub-cmd]
   (let [branch (get-subcommand cfg sub-cmd)]
-    (str sub-cmd "\n" branch)))
+    (str "--------------------------\nSubcommand help" sub-cmd "\n"
+    branch)))
 
 (defn subcmd-help
   "Output help text for the given sub-command."
   [cfg sub-cmd]
   (let [leaf (get-subcommand cfg sub-cmd)]
-    (str sub-cmd "\n" leaf)))
+    (str "--------------------------\nSubcommand help" sub-cmd "\n"
+         leaf)))
 
+
+(defn add-binding
+  "Add a keybinding to the database."
+  [{:keys [keys action]}]
+  (println (format "Adding binding: %s to %s" keys action)))
+;;; Configuration
+
+;; This must come after the command's definition
 (def configuration
   {:command "hkdb"
    :description "Manage hotkeys and keybindings."
@@ -49,10 +56,25 @@
    :subcmd-help subcmd-help
    :version     "0.1.0"
    :opts        []
-   :subcommands []})
+   :subcommands [{:command    "add"
+                  :description "Insert new items in the database."
+                  :opts        []
+                  :subcommands [{:command      "binding"
+                                 :description  "A keybinding pairs a keysequence with an action."
+                                 :runs add-binding
+                                 :opts [{:as    "Key sequence"
+                                         :option "keys" :short "k"
+                                         :type   :string :multiple true}
+
+                                        {:as    "Action when keys are pressed."
+                                         :option "action" :short "a"
+                                         :type :string}]}]}]})
+
+
 ;;; Run
 
 (defn run
   "Run the hkdb cli."
-  [args config]
-  (cm/run-cmd args config))
+  [args & config]
+  (let [config (or config configuration)]
+  (cm/run-cmd args config)))

@@ -3,7 +3,8 @@
 (ns hkdb.core
   (:gen-class)
   (:require [hkdb.environment :as env]
-            [hkdb.keys :as k]))
+            [hkdb.keys :as k]
+            [hkdb.cli :as cli]))
 
 ;;; Definitions
 
@@ -14,4 +15,5 @@
         keycodes (k/load-key-file)]
     (println (format "There are %d codes in the db" (count keycodes)))
     (println (format "The environment starts with %s" (:name env)))
-    (println "Hello, World!")))
+    (println (format "In main args are %s" args))
+    (cli/run args)))
